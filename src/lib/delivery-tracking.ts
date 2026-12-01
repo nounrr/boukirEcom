@@ -7,6 +7,8 @@ export const isDeliveryToken = (token: string) => DELIVERY_TOKEN.test(token);
 export type DeliveryArrival = { distance_km: number; eta_minutes: number; eta_range: [number, number]; nearby: boolean };
 export type DeliveryTracking =
   | { state: 'ended'; numero: string; delivered: boolean }
+  /** Sent by a carrier (out of town…): no truck of ours to follow. */
+  | { state: 'shipping'; numero: string; carrier: string | null }
   | {
       state: 'on_the_way';
       numero: string;

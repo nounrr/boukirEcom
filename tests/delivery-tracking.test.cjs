@@ -45,3 +45,23 @@ test('time on the road reads in minutes, then hours', () => {
   assert.equal(sinceLabel(null), null);
   assert.equal(sinceLabel(-3), null);
 });
+
+test('the road is asked again only when the truck moved 200 m or after 3 minutes', () => {
+  const { routeIsStale } = require('../src/lib/delivery-route.ts');
+  const from = { lat: 35.75, lng: -5.83 };
+  assert.equal(routeIsStale(null, from, 0), true);
+  const last = { from, at: 0 };
+  assert.equal(routeIsStale(last, { lat: 35.7505, lng: -5.83 }, 60000), false); // ~55 m, 1 min
+  assert.equal(routeIsStale(last, { lat: 35.7525, lng: -5.83 }, 60000), true); // ~280 m
+  assert.equal(routeIsStale(last, from, 3 * 60000), true);
+});
+
+test('without Google (no key in tests) there is no road, so the page draws a straight line', async () => {
+  const { remainingRoute } = require('../src/lib/delivery-route.ts');
+  global.window = { setTimeout, clearTimeout };
+  try {
+    assert.equal(await remainingRoute({ lat: 35.7, lng: -5.9 }, { lat: 35.75, lng: -5.83 }), null);
+  } finally {
+    delete global.window;
+  }
+});
