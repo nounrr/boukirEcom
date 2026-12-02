@@ -190,6 +190,9 @@ export type OrderTracking =
       arrival?: { distance_km: number; eta_minutes: number; eta_range?: [number, number]; nearby: boolean } | null;
     };
 
+/** One of the signed-in customer's bons on its way (any bon type: online order, bon de sortie…). */
+export type MyDelivery = OrderTracking & { key: string; bon_type: string; bon_id: number; numero: string; order_id: number | null };
+
 export const ordersApi = createApi({
   reducerPath: 'ordersApi',
   baseQuery: baseQueryWithAuth,
@@ -302,6 +305,12 @@ export const ordersApi = createApi({
     // Delivery tracking: where the vehicle bringing the order is (only while it is on its way).
     getOrderTracking: builder.query<OrderTracking, { id: number | string }>({
       query: ({ id }) => `${API_CONFIG.ENDPOINTS.ORDERS}/${id}/tracking`,
+      keepUnusedDataFor: 0,
+    }),
+
+    // Every bon of the signed-in customer on its way right now (the floating truck and /deliveries).
+    getMyDeliveries: builder.query<{ deliveries: MyDelivery[] }, void>({
+      query: () => '/api/users/auth/deliveries',
       keepUnusedDataFor: 0,
     }),
 
@@ -645,4 +654,5 @@ export const {
   useGetSoldeOrdersTimelineQuery,
   useGetSoldeOrdersHistoryQuery,
   useGetOrderTrackingQuery,
+  useGetMyDeliveriesQuery,
 } = ordersApi;

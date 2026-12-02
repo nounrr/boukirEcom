@@ -2510,5 +2510,17 @@
   "shopFab": {
     "label": "Shop",
     "aria": "Open the shop"
+  },
+  "deliveryFab": {
+    "title": "Your delivery is on its way",
+    "count": "{count} deliveries on their way",
+    "follow": "See the truck on the map",
+    "eta": "Arriving in ~{minutes} min",
+    "open": "Follow my delivery on the map",
+    "panelTitle": "My deliveries on their way",
+    "panelHint": "The truck, your address and the road left, updated live.",
+    "bon": "Order {numero}",
+    "none": "No delivery on its way right now.",
+    "signIn": "Sign in to follow your deliveries."
   }
 }

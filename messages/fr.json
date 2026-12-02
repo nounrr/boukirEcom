@@ -2510,5 +2510,17 @@
   "shopFab": {
     "label": "Boutique",
     "aria": "Ouvrir la boutique"
+  },
+  "deliveryFab": {
+    "title": "Votre livraison est en route",
+    "count": "{count} livraisons en route",
+    "follow": "Voir le camion sur la carte",
+    "eta": "Arrivée dans ~{minutes} min",
+    "open": "Suivre ma livraison sur la carte",
+    "panelTitle": "Mes livraisons en cours",
+    "panelHint": "Le camion, votre adresse et l’itinéraire restant, mis à jour en direct.",
+    "bon": "Bon {numero}",
+    "none": "Aucune livraison en cours pour le moment.",
+    "signIn": "Connectez-vous pour suivre vos livraisons."
   }
 }

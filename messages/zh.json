@@ -2510,5 +2510,17 @@
   "shopFab": {
     "label": "商店",
     "aria": "打开商店"
+  },
+  "deliveryFab": {
+    "title": "您的货物正在配送中",
+    "count": "{count} 个配送进行中",
+    "follow": "在地图上查看货车",
+    "eta": "约 {minutes} 分钟后到达",
+    "open": "在地图上跟踪我的配送",
+    "panelTitle": "我正在进行的配送",
+    "panelHint": "货车、您的地址和剩余路线，实时更新。",
+    "bon": "单据 {numero}",
+    "none": "目前没有进行中的配送。",
+    "signIn": "登录以跟踪您的配送。"
   }
 }
