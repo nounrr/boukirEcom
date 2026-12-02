@@ -38,11 +38,11 @@ export function LiveDeliveryCard({ data, heading }: { data: OrderTracking; headi
   const minutes = p ? Math.max(0, Math.round((now - new Date(p.recorded_at).getTime()) / 60000)) : null
   const dest = data.destination ?? null
   const points: MapPoint[] = []
-  if (dest) points.push({ label: t("yourAddress"), lat: dest.lat, lng: dest.lng, color: "#f97316" })
-  if (p) points.push({ label: data.vehicule ?? t("truck"), lat: p.latitude, lng: p.longitude, color: live ? "#2563eb" : "#64748b" })
+  if (dest) points.push({ label: t("yourAddress"), lat: dest.lat, lng: dest.lng, color: "#f97316", kind: "home" })
+  if (p) points.push({ label: data.vehicule ?? t("truck"), lat: p.latitude, lng: p.longitude, color: live ? "#111827" : "#64748b", kind: "truck" })
   // The road from the server when it has one, else a straight dashed line truck -> address.
   const line: [number, number][] =
-    p && data.route?.path?.length ? [[p.latitude, p.longitude], ...data.route.path] : p && dest && live ? [[p.latitude, p.longitude], [dest.lat, dest.lng]] : []
+    p && data.route?.path?.length ? [[p.latitude, p.longitude], ...data.route.path] : p && dest ? [[p.latitude, p.longitude], [dest.lat, dest.lng]] : []
   return (
     <Card className="overflow-hidden border-primary/40 p-0">
       <div className="flex items-start gap-3 p-4 sm:p-5">
@@ -82,7 +82,12 @@ export function LiveDeliveryCard({ data, heading }: { data: OrderTracking; headi
       {p ? (
         <>
           <div className="px-4 sm:px-5">
-            <DeliveryMap points={points} route={line} dashed={!data.route} />
+            <DeliveryMap
+              points={points}
+              route={line}
+              dashed={!data.route}
+              eta={data.arrival ? (data.arrival.nearby ? t("nearby") : `~${data.arrival.eta_minutes} min · ${data.arrival.distance_km.toLocaleString(locale)} km`) : null}
+            />
           </div>
           <a
             href={`https://www.google.com/maps?q=${p.latitude},${p.longitude}`}

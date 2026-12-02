@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Clock3, MapPin, Navigation, Package, Truck } from 'lucide-react';
 import { DeliveryTrackingError, etaLabel, readDeliveryTracking, sinceLabel, type DeliveryArrival, type DeliveryTracking } from '@/lib/delivery-tracking';
+import { GoogleDeliveryMap, hasGoogleMapsKey } from '@/components/delivery/google-delivery-map';
 import { remainingRoute, routeIsStale, type LatLng, type RemainingRoute } from '@/lib/delivery-route';
 
 const REFRESH_MS = 15000;
 const clock = (d: Date) => d.toLocaleTimeString('fr-FR', { timeZone: 'Africa/Casablanca', hour: '2-digit', minute: '2-digit' });
 
-type MapPoint = { label: string; lat: number; lng: number; color: string };
+type MapPoint = { label: string; lat: number; lng: number; color: string; kind?: 'truck' | 'home' };
 
 /* OpenStreetMap (Leaflet) in a frame, no key needed: loaded once, the points are then sent by message. */
 const MAP_PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -51,8 +52,23 @@ parent.postMessage({ deliveryMapReady: true }, '*');
 
 export type { MapPoint };
 
-/** The truck, the delivery point and the road between them, on OpenStreetMap. */
-export function DeliveryMap({ points, route, dashed }: { points: MapPoint[]; route: [number, number][]; dashed: boolean }) {
+/**
+ * The truck, the delivery point and the road between them with the time left: on Google Maps when the site has its
+ * key, on OpenStreetMap otherwise (or when Google refuses).
+ */
+export function DeliveryMap({ points, route, dashed, eta }: { points: MapPoint[]; route: [number, number][]; dashed: boolean; eta?: string | null }) {
+  const [google, setGoogle] = useState(hasGoogleMapsKey);
+  if (google) return <GoogleDeliveryMap points={points} route={route} dashed={dashed} eta={eta} onFail={() => setGoogle(false)} />;
+  return (
+    <div className="relative">
+      <OsmDeliveryMap points={points} route={route} dashed={dashed} />
+      {eta && <div className="pointer-events-none absolute left-12 top-3 rounded-full bg-[#111827] px-3.5 py-1.5 text-sm font-bold text-white shadow-lg">{eta}</div>}
+    </div>
+  );
+}
+
+/** The OpenStreetMap version (no key needed). */
+function OsmDeliveryMap({ points, route, dashed }: { points: MapPoint[]; route: [number, number][]; dashed: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   const payload = JSON.stringify({ points, route, dashed });
@@ -137,8 +153,8 @@ export default function PublicDeliveryTracking({ token }: { token: string }) {
   const routeLine: [number, number][] = serverRoute && from ? [[from.lat, from.lng], ...serverRoute.path] : road && from ? [[from.lat, from.lng], ...road.path] : from && to ? [[from.lat, from.lng], [to.lat, to.lng]] : [];
   const points: MapPoint[] = [];
   if (data?.state === 'on_the_way') {
-    if (data.destination) points.push({ label: 'Votre adresse', lat: data.destination.lat, lng: data.destination.lng, color: '#f97316' });
-    if (data.position) points.push({ label: 'Livreur', lat: data.position.latitude, lng: data.position.longitude, color: data.position.live ? '#2563eb' : '#64748b' });
+    if (data.destination) points.push({ label: 'Votre adresse', lat: data.destination.lat, lng: data.destination.lng, color: '#f97316', kind: 'home' });
+    if (data.position) points.push({ label: 'Livreur', lat: data.position.latitude, lng: data.position.longitude, color: data.position.live ? '#111827' : '#64748b', kind: 'truck' });
   }
 
   return (
@@ -199,7 +215,7 @@ export default function PublicDeliveryTracking({ token }: { token: string }) {
                 {data.position ? 'Position du véhicule momentanément indisponible : dernière position connue affichée.' : 'Position du véhicule en attente du GPS.'}
               </p>
             )}
-            {points.length > 0 && <DeliveryMap points={points} route={routeLine} dashed={!road && !serverRoute} />}
+            {points.length > 0 && <DeliveryMap points={points} route={routeLine} dashed={!road && !serverRoute} eta={arrival ? (arrival.nearby ? 'Tout proche' : `~${arrival.eta_minutes} min · ${arrival.distance_km.toLocaleString('fr-FR')} km`) : null} />}
             <section className="space-y-1 rounded-2xl border border-border bg-card p-4 text-sm">
               <p className="flex items-center gap-2"><Truck size={15} className="text-muted-foreground" aria-hidden="true" /> {sinceLabel(data.started_minutes) ? `En route depuis ${sinceLabel(data.started_minutes)}` : 'En route'}{data.vehicule ? ` · ${data.vehicule}` : ''}{data.chauffeur ? ` · livreur : ${data.chauffeur}` : ''}</p>
               <p className="flex items-center gap-2"><MapPin size={15} className="text-muted-foreground" aria-hidden="true" /> Mise à jour automatique{checkedAt ? ` · ${clock(checkedAt)}` : ''}</p>
