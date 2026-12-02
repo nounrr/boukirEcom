@@ -841,7 +841,13 @@
       "mapLabel": "Position du véhicule de livraison",
       "eta": "Arrivée dans {min} à {max} min · {km} km",
       "nearby": "Le livreur est tout proche",
-      "far": "Le livreur a d’autres livraisons avant vous. La carte s’affichera quand il sera à moins de 3 km."
+      "far": "Le livreur a d’autres livraisons avant vous. La carte s’affichera quand il sera à moins de 3 km.",
+      "yourAddress": "Votre adresse",
+      "truck": "Livreur",
+      "lastKnown": "Dernière position connue, il y a {minutes} min (GPS momentanément indisponible).",
+      "shipping": "Votre commande est expédiée par {carrier}.",
+      "shippingNoCarrier": "Votre commande est expédiée par transporteur.",
+      "noDestination": "Votre adresse de livraison n’est pas localisée : seule la position du livreur est affichée."
     }
   },
   "invoice": {

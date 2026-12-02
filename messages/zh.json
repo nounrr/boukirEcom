@@ -980,7 +980,13 @@
       "mapLabel": "配送车辆位置",
       "eta": "约 {min} 至 {max} 分钟后到达 · {km} 公里",
       "nearby": "司机已非常接近",
-      "far": "司机在您之前还有其他配送，距离您 3 公里以内时将显示地图。"
+      "far": "司机在您之前还有其他配送，距离您 3 公里以内时将显示地图。",
+      "yourAddress": "您的地址",
+      "truck": "司机",
+      "lastKnown": "最后已知位置，{minutes} 分钟前（GPS 暂时不可用）。",
+      "shipping": "您的订单由 {carrier} 发货。",
+      "shippingNoCarrier": "您的订单由承运商发货。",
+      "noDestination": "您的送货地址未定位：仅显示司机位置。"
     }
   },
   "invoice": {

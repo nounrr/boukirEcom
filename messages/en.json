@@ -980,7 +980,13 @@
       "mapLabel": "Delivery vehicle position",
       "eta": "Arriving in {min} to {max} min · {km} km",
       "nearby": "The driver is very close",
-      "far": "The driver has other deliveries before yours. The map will show when they are within 3 km."
+      "far": "The driver has other deliveries before yours. The map will show when they are within 3 km.",
+      "yourAddress": "Your address",
+      "truck": "Driver",
+      "lastKnown": "Last known position, {minutes} min ago (GPS briefly unavailable).",
+      "shipping": "Your order is shipped by {carrier}.",
+      "shippingNoCarrier": "Your order is shipped by a carrier.",
+      "noDestination": "Your delivery address is not located: only the driver's position is shown."
     }
   },
   "invoice": {

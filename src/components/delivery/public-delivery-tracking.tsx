@@ -49,7 +49,10 @@ window.addEventListener('message', function (e) {
 parent.postMessage({ deliveryMapReady: true }, '*');
 </script></body></html>`;
 
-function DeliveryMap({ points, route, dashed }: { points: MapPoint[]; route: [number, number][]; dashed: boolean }) {
+export type { MapPoint };
+
+/** The truck, the delivery point and the road between them, on OpenStreetMap. */
+export function DeliveryMap({ points, route, dashed }: { points: MapPoint[]; route: [number, number][]; dashed: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   const payload = JSON.stringify({ points, route, dashed });
@@ -81,8 +84,10 @@ export default function PublicDeliveryTracking({ token }: { token: string }) {
   const live = data?.state === 'on_the_way' && data.position?.live && data.destination ? data : null;
   const from = live?.position ? { lat: live.position.latitude, lng: live.position.longitude } : null;
   const to = live?.destination ?? null;
+  // The server already sends the road (OSRM): Google is only asked when it could not.
+  const serverRoute = data?.state === 'on_the_way' ? data.route ?? null : null;
   useEffect(() => {
-    if (!from || !to || !checkedAt) return;
+    if (!from || !to || !checkedAt || serverRoute) return;
     const now = checkedAt.getTime();
     const last = roadRef.current;
     if (!routeIsStale(last ? { from: last.from, at: last.at } : null, from, now)) return;
@@ -125,10 +130,11 @@ export default function PublicDeliveryTracking({ token }: { token: string }) {
 
   // Google's road distance and time when known, else the server's estimate.
   const arrival: DeliveryArrival | null =
-    data?.state === 'on_the_way' && data.arrival && road && from
+    serverRoute ? (data?.state === 'on_the_way' ? data.arrival : null)
+    : data?.state === 'on_the_way' && data.arrival && road && from
       ? { ...data.arrival, distance_km: road.distance_km, eta_minutes: road.eta_minutes, eta_range: [Math.max(1, road.eta_minutes - 2), road.eta_minutes + 5] }
       : data?.state === 'on_the_way' ? data.arrival : null;
-  const routeLine: [number, number][] = road && from ? [[from.lat, from.lng], ...road.path] : from && to ? [[from.lat, from.lng], [to.lat, to.lng]] : [];
+  const routeLine: [number, number][] = serverRoute && from ? [[from.lat, from.lng], ...serverRoute.path] : road && from ? [[from.lat, from.lng], ...road.path] : from && to ? [[from.lat, from.lng], [to.lat, to.lng]] : [];
   const points: MapPoint[] = [];
   if (data?.state === 'on_the_way') {
     if (data.destination) points.push({ label: 'Votre adresse', lat: data.destination.lat, lng: data.destination.lng, color: '#f97316' });
@@ -180,7 +186,7 @@ export default function PublicDeliveryTracking({ token }: { token: string }) {
               <div className="rounded-2xl border border-border bg-card p-4">
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Navigation size={14} aria-hidden="true" /> Distance restante</p>
                 <p className="mt-1 text-2xl font-bold">{arrival ? `${arrival.distance_km.toLocaleString('fr-FR')} km` : '—'}</p>
-                <p className="text-xs text-muted-foreground">{road ? 'par la route (itinéraire Google)' : 'estimation'}</p>
+                <p className="text-xs text-muted-foreground">{serverRoute || road ? 'par la route' : 'estimation'}</p>
               </div>
             </section>
             {!data.destination && (
@@ -193,7 +199,7 @@ export default function PublicDeliveryTracking({ token }: { token: string }) {
                 {data.position ? 'Position du véhicule momentanément indisponible : dernière position connue affichée.' : 'Position du véhicule en attente du GPS.'}
               </p>
             )}
-            {points.length > 0 && <DeliveryMap points={points} route={routeLine} dashed={!road} />}
+            {points.length > 0 && <DeliveryMap points={points} route={routeLine} dashed={!road && !serverRoute} />}
             <section className="space-y-1 rounded-2xl border border-border bg-card p-4 text-sm">
               <p className="flex items-center gap-2"><Truck size={15} className="text-muted-foreground" aria-hidden="true" /> {sinceLabel(data.started_minutes) ? `En route depuis ${sinceLabel(data.started_minutes)}` : 'En route'}{data.vehicule ? ` · ${data.vehicule}` : ''}{data.chauffeur ? ` · livreur : ${data.chauffeur}` : ''}</p>
               <p className="flex items-center gap-2"><MapPin size={15} className="text-muted-foreground" aria-hidden="true" /> Mise à jour automatique{checkedAt ? ` · ${clock(checkedAt)}` : ''}</p>

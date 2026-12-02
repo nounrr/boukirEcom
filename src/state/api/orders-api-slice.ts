@@ -173,16 +173,21 @@ const mapOrderFromApi = (order: any): Order => {
 
 export type OrderTracking =
   | { state: 'none' | 'waiting' | 'delivered' }
+  /** Sent by a carrier: no truck of ours to follow. */
+  | { state: 'shipping'; carrier: string | null }
   | {
       state: 'on_the_way';
       started_at: string;
       vehicule: string | null;
       chauffeur: string | null;
-      position: { latitude: number; longitude: number; vitesse_kmh: number | null; cap: number | null; recorded_at: string } | null;
-      /** Estimated road distance and arrival time; null when the order has no delivery point. */
+      /** Shown from the departure; `live` false: the last known position (GPS silent for 15 min). */
+      position: { latitude: number; longitude: number; vitesse_kmh: number | null; cap: number | null; recorded_at: string; live?: boolean } | null;
+      /** The customer's own delivery point. */
+      destination?: { lat: number; lng: number } | null;
+      /** The road left from the truck to the customer (null: a straight dashed line is drawn). */
+      route?: { path: [number, number][]; distance_km: number; eta_minutes: number } | null;
+      /** Road distance and arrival time; null without a delivery point or a live position. */
       arrival?: { distance_km: number; eta_minutes: number; eta_range?: [number, number]; nearby: boolean } | null;
-      /** The vehicle is still far (other deliveries first): the map waits until it is within 3 km. */
-      far?: boolean;
     };
 
 export const ordersApi = createApi({

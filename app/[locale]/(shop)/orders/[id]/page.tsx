@@ -37,6 +37,7 @@ import { useCart } from "@/components/layout/cart-context-provider"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
 import { useGetOrderQuery, useGetOrderTrackingQuery } from "@/state/api/orders-api-slice"
+import { DeliveryMap, type MapPoint as DeliveryMapPoint } from "@/components/delivery/public-delivery-tracking"
 import { useAppSelector } from "@/state/hooks"
 import type { Order, OrderStatus, PaymentStatus } from "@/types/order"
 
@@ -693,16 +694,33 @@ function HistoryTimeline({ order }: { order: Order }) {
 }
 
 /**
- * While the order is on its way, the delivery vehicle's position (GPS box or driver's phone), refreshed every 20 s.
- * Nothing is shown before it leaves or once it is delivered.
+ * From the moment the delivery run starts: the truck (GPS box or driver's phone), the customer's address and the
+ * road left between them, with the time it takes; refreshed every 20 s. Nothing before it leaves or once delivered.
  */
 function OrderDeliveryTracking({ orderId }: { orderId: string }) {
   const t = useTranslations("orderDetailsPage.tracking")
   const locale = useLocale()
   const { data } = useGetOrderTrackingQuery({ id: orderId }, { pollingInterval: 20000 })
-  if (!data || data.state !== "on_the_way") return null
+  if (!data) return null
+  if (data.state === "shipping") {
+    return (
+      <Card className="flex items-center gap-3 border-primary/40 p-4 sm:p-5">
+        <Truck className="h-5 w-5 text-primary" />
+        <p className="text-sm font-semibold">{data.carrier ? t("shipping", { carrier: data.carrier }) : t("shippingNoCarrier")}</p>
+      </Card>
+    )
+  }
+  if (data.state !== "on_the_way") return null
   const p = data.position
+  const live = !!p && p.live !== false
   const minutes = p ? Math.max(0, Math.round((Date.now() - new Date(p.recorded_at).getTime()) / 60000)) : null
+  const dest = data.destination ?? null
+  const points: DeliveryMapPoint[] = []
+  if (dest) points.push({ label: t("yourAddress"), lat: dest.lat, lng: dest.lng, color: "#f97316" })
+  if (p) points.push({ label: data.vehicule ?? t("truck"), lat: p.latitude, lng: p.longitude, color: live ? "#2563eb" : "#64748b" })
+  // The road from the server when it has one, else a straight dashed line truck -> address.
+  const line: [number, number][] =
+    p && data.route?.path?.length ? [[p.latitude, p.longitude], ...data.route.path] : p && dest && live ? [[p.latitude, p.longitude], [dest.lat, dest.lng]] : []
   return (
     <Card className="overflow-hidden border-primary/40 p-0">
       <div className="flex items-start gap-3 p-4 sm:p-5">
@@ -728,23 +746,21 @@ function OrderDeliveryTracking({ orderId }: { orderId: string }) {
             {[
               data.vehicule ? t("vehicle", { name: data.vehicule }) : null,
               data.chauffeur ? t("driver", { name: data.chauffeur }) : null,
-              p?.vitesse_kmh != null && p.vitesse_kmh >= 5 ? t("speed", { speed: Math.round(p.vitesse_kmh) }) : null,
-              minutes == null ? null : minutes < 1 ? t("updatedNow") : t("updated", { minutes }),
+              live && p?.vitesse_kmh != null && p.vitesse_kmh >= 5 ? t("speed", { speed: Math.round(p.vitesse_kmh) }) : null,
+              !live || minutes == null ? null : minutes < 1 ? t("updatedNow") : t("updated", { minutes }),
             ]
               .filter(Boolean)
               .join(" · ")}
           </p>
+          {p && !live && minutes != null && <p className="mt-1 text-xs text-amber-700">{t("lastKnown", { minutes })}</p>}
+          {p && !dest && <p className="mt-1 text-xs text-muted-foreground">{t("noDestination")}</p>}
         </div>
       </div>
       {p ? (
         <>
-          <iframe
-            title={t("mapLabel")}
-            className="h-64 w-full border-0 sm:h-80"
-            loading="lazy"
-            referrerPolicy="no-referrer-when-downgrade"
-            src={`https://maps.google.com/maps?q=${p.latitude},${p.longitude}&z=15&output=embed`}
-          />
+          <div className="px-4 sm:px-5">
+            <DeliveryMap points={points} route={line} dashed={!data.route} />
+          </div>
           <a
             href={`https://www.google.com/maps?q=${p.latitude},${p.longitude}`}
             target="_blank"
@@ -756,7 +772,7 @@ function OrderDeliveryTracking({ orderId }: { orderId: string }) {
           </a>
         </>
       ) : (
-        <p className="px-4 pb-4 text-sm text-muted-foreground sm:px-5">{t(data.far ? "far" : "noPosition")}</p>
+        <p className="px-4 pb-4 text-sm text-muted-foreground sm:px-5">{t("noPosition")}</p>
       )}
     </Card>
   )
