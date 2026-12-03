@@ -16,7 +16,7 @@ export const searchInventoryCountProducts = (token: string, q: string, page = 1,
 export const readInventoryCountUnits = (token: string, productId: number, signal?: AbortSignal) => request<{ base_unit: string; units: InventoryCountUnit[] }>(token, `/products/${productId}/units`, { signal });
 export const submitInventoryCount = (token: string, body: InventoryCountSubmission) => request<{ ok: true; id: number; quantity: number; unit_name: string | null; unit_quantity: number | null; replayed: boolean }>(token, '/entries', { method: 'POST', body: JSON.stringify(body) });
 
-export interface InventoryCountHistoryEntry extends Omit<InventoryCountProduct, 'image_url' | 'kind'> { id: number; name: string; quantity: number; created_at: string; }
+export interface InventoryCountHistoryEntry extends Omit<InventoryCountProduct, 'image_url' | 'kind'> { id: number; name: string; quantity: number; unit_name: string | null; unit_quantity: number | null; created_at: string; }
 export const readInventoryCountHistory = (token: string, cin: string) => request<{ entries: InventoryCountHistoryEntry[] }>(token, '/history', { method: 'POST', body: JSON.stringify({ cin }) });
-export const updateInventoryCount = (token: string, id: number, cin: string, quantity: string) => request<{ ok: true; id: number; quantity: number }>(token, `/entries/${id}`, { method: 'PATCH', body: JSON.stringify({ cin, quantity }) });
+export const updateInventoryCount = (token: string, id: number, cin: string, quantity: string) => request<{ ok: true; id: number; quantity: number; unit_quantity: number | null }>(token, `/entries/${id}`, { method: 'PATCH', body: JSON.stringify({ cin, quantity }) });
 export const deleteInventoryCount = (token: string, id: number, cin: string) => request<{ ok: true }>(token, `/entries/${id}`, { method: 'DELETE', body: JSON.stringify({ cin }) });
