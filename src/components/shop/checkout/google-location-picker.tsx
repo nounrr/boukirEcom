@@ -19,7 +19,7 @@ type GMap = {
   panTo: (p: LatLngLiteral | GLatLng) => void
   setZoom: (z: number) => void
   setMapTypeId: (id: string) => void
-  addListener: (event: string, fn: () => void) => void
+  addListener: (event: string, fn: () => void) => { remove: () => void }
 }
 type PlacePrediction = { text: { toString: () => string }; toPlace: () => { location?: GLatLng; fetchFields: (o: { fields: string[] }) => Promise<unknown> } }
 type Google = {
@@ -42,6 +42,14 @@ export const GOOGLE_MAPS_KEY = (process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "
 let loading: Promise<Google> | null = null
 let authFailed = false
 const authListeners = new Set<() => void>()
+let rejectLoading: ((error: Error) => void) | null = null
+
+export function resetGoogleMapsFailure() {
+  loading = null
+  authFailed = false
+  rejectLoading = null
+  document.querySelector('script[data-boukir-checkout-map]')?.remove()
+}
 
 /** Loads the Maps JavaScript API once (places + geocoding). Google reports a refused key via gm_authFailure. */
 function loadGoogleMaps(language: string): Promise<Google> {
@@ -50,14 +58,23 @@ function loadGoogleMaps(language: string): Promise<Google> {
   if (loading) return loading
   w.gm_authFailure = () => {
     authFailed = true
+    rejectLoading?.(new Error("Google Maps authentication failed"))
     authListeners.forEach((fn) => fn())
   }
   loading = new Promise<Google>((resolve, reject) => {
-    w.__boukirMapsInit = () => (w.google ? resolve(w.google) : reject(new Error("google maps")))
+    const timeout = window.setTimeout(() => { loading = null; reject(new Error("Google Maps timeout")) }, 20000)
+    rejectLoading = (error) => { window.clearTimeout(timeout); reject(error) }
+    w.__boukirMapsInit = () => {
+      window.clearTimeout(timeout)
+      rejectLoading = null
+      return w.google ? resolve(w.google) : reject(new Error("google maps"))
+    }
     const script = document.createElement("script")
+    script.dataset.boukirCheckoutMap = "true"
     script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GOOGLE_MAPS_KEY)}&v=weekly&libraries=places,geocoding&language=${language}&region=MA&loading=async&callback=__boukirMapsInit`
     script.async = true
     script.onerror = () => {
+      window.clearTimeout(timeout)
       loading = null
       reject(new Error("google maps"))
     }
@@ -84,7 +101,7 @@ type Suggestion = { id: string; label: string; go: () => void }
 /**
  * Checkout map on Google Maps: move the map under the pin (the address under it fills the form), search with Google's
  * suggestions, or use the device's position. Calls onFail when Google refuses the key, so the checkout falls back to
- * OpenStreetMap instead of showing a broken map.
+ * an explicit error state instead of silently switching providers.
  */
 export default function GoogleLocationPicker({ onLocationSelect, initialLat, initialLng, className, labels, onFail }: LocationPickerProps & { onFail: () => void }) {
   const locale = useLocale()
@@ -132,6 +149,7 @@ export default function GoogleLocationPicker({ onLocationSelect, initialLat, ini
   // Map, then the address under the pin each time the map stops.
   useEffect(() => {
     let alive = true
+    const listeners: { remove: () => void }[] = []
     const onAuth = () => alive && fail.current()
     authListeners.add(onAuth)
     if (authFailed) fail.current()
@@ -150,8 +168,8 @@ export default function GoogleLocationPicker({ onLocationSelect, initialLat, ini
         })
         mapRef.current = map
         const geocoder = new google.maps.Geocoder()
-        map.addListener("dragstart", () => setIsMoving(true))
-        map.addListener("idle", () => {
+        listeners.push(map.addListener("dragstart", () => setIsMoving(true)))
+        listeners.push(map.addListener("idle", () => {
           setIsMoving(false)
           const c = map.getCenter()
           if (!c) return
@@ -169,13 +187,14 @@ export default function GoogleLocationPicker({ onLocationSelect, initialLat, ini
             setSearchQuery(place.label)
             select.current({ lat, lng, address: place.line, city: place.city, postalCode: place.postalCode })
           })
-        })
+        }))
         setReady(true)
         if (!hasStart) locateMe()
       })
       .catch(() => alive && fail.current())
     return () => {
       alive = false
+      listeners.forEach(listener => listener.remove())
       authListeners.delete(onAuth)
     }
     // The map is built once; later moves go through goTo.

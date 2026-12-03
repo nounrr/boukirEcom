@@ -57,3 +57,11 @@ test('public counting links are excluded from shop prompts in every locale', () 
     }
   }
 });
+
+test('CIN is normalized consistently and changes the retry identity', () => {
+ const { normalizeCountCin } = require('../src/lib/inventory-count-form.ts');
+ assert.equal(normalizeCountCin(' ab12345 '), 'AB12345');
+ for(const value of ['', 'A', 'AB 123', 'AB/123', 'X'.repeat(21)]) assert.throws(() => normalizeCountCin(value));
+ const first = countIntentFor(null, { ...count, cin: 'AB12345' }, () => 'first');
+ assert.equal(countIntentFor(first, { ...count, cin: 'CD12345' }, () => 'second').requestKey, 'second');
+});

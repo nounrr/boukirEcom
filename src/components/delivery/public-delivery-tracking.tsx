@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Clock3, MapPin, Navigation, Truck } from 'lucide-react';
-import { DeliveryTrackingError, etaLabel, readDeliveryTracking, sinceLabel, type DeliveryTracking } from '@/lib/delivery-tracking';
+import { CheckCircle2, Clock3, MapPin, Navigation, Package, Truck } from 'lucide-react';
+import { DeliveryTrackingError, etaLabel, readDeliveryTracking, sinceLabel, type DeliveryArrival, type DeliveryTracking } from '@/lib/delivery-tracking';
+import { remainingRoute, routeIsStale, type LatLng, type RemainingRoute } from '@/lib/delivery-route';
 
 const REFRESH_MS = 15000;
 const clock = (d: Date) => d.toLocaleTimeString('fr-FR', { timeZone: 'Africa/Casablanca', hour: '2-digit', minute: '2-digit' });
@@ -15,25 +16,43 @@ const MAP_PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="v
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>html,body,#map{height:100%;margin:0}.tag{background:#111827;color:#fff;border:0;border-radius:8px;padding:2px 6px;font:600 11px system-ui,sans-serif;box-shadow:none}.tag:before{display:none}</style>
 </head><body><div id="map"></div><script>
-var map = L.map('map').setView([35.7595, -5.834], 12), layer = L.layerGroup().addTo(map), framed = false;
+var map = L.map('map').setView([35.7595, -5.834], 12), layer = L.layerGroup().addTo(map), userMoved = false;
+map.on('dragstart', function () { userMoved = true; });
+map.getContainer().addEventListener('wheel', function () { userMoved = true; }, { passive: true });
+var lastBounds = null;
+// The frame can still be 0 px wide when the first points arrive: frame again once it has its real size.
+function frame() {
+  if (userMoved || !lastBounds) return;
+  map.invalidateSize();
+  var size = map.getSize();
+  if (!size.x || !size.y) return setTimeout(frame, 150);
+  map.fitBounds(L.latLngBounds(lastBounds), { padding: [50, 50], maxZoom: 16 });
+}
+window.addEventListener('resize', frame);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
 window.addEventListener('message', function (e) {
   var d = e.data; if (!d || !d.deliveryMap) return;
   layer.clearLayers(); var bounds = [];
+  // The road left to the customer (Google), or a dashed straight line when no road is known.
+  if (d.route && d.route.length > 1) {
+    L.polyline(d.route, d.dashed ? { color: '#2563eb', weight: 3, opacity: 0.8, dashArray: '6 8' } : { color: '#2563eb', weight: 5, opacity: 0.85 }).addTo(layer);
+    bounds = bounds.concat(d.route);
+  }
   d.points.forEach(function (p) {
     L.circleMarker([p.lat, p.lng], { radius: 9, color: '#fff', weight: 2, fillColor: p.color, fillOpacity: 1 }).addTo(layer)
       .bindTooltip(document.createTextNode(p.label), { permanent: true, direction: 'top', className: 'tag', offset: [0, -8] });
     bounds.push([p.lat, p.lng]);
   });
-  if (!framed && bounds.length) { framed = true; map.fitBounds(L.latLngBounds(bounds), { padding: [50, 50], maxZoom: 16 }); }
+  // Keep the truck and the customer in view, until the customer moves the map themself.
+  if (bounds.length) { lastBounds = bounds; frame(); }
 });
 parent.postMessage({ deliveryMapReady: true }, '*');
 </script></body></html>`;
 
-function DeliveryMap({ points }: { points: MapPoint[] }) {
+function DeliveryMap({ points, route, dashed }: { points: MapPoint[]; route: [number, number][]; dashed: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
-  const payload = JSON.stringify(points);
+  const payload = JSON.stringify({ points, route, dashed });
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.source === frame.current?.contentWindow && (e.data as { deliveryMapReady?: boolean })?.deliveryMapReady) setReady(true);
@@ -42,7 +61,7 @@ function DeliveryMap({ points }: { points: MapPoint[] }) {
     return () => window.removeEventListener('message', onMessage);
   }, []);
   useEffect(() => {
-    if (ready) frame.current?.contentWindow?.postMessage({ deliveryMap: true, points: JSON.parse(payload) }, '*');
+    if (ready) frame.current?.contentWindow?.postMessage({ deliveryMap: true, ...JSON.parse(payload) }, '*');
   }, [ready, payload]);
   return <iframe ref={frame} title="Carte de la livraison" srcDoc={MAP_PAGE} className="h-80 w-full rounded-2xl border border-border sm:h-96" />;
 }
@@ -52,6 +71,29 @@ export default function PublicDeliveryTracking({ token }: { token: string }) {
   const [data, setData] = useState<DeliveryTracking | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checkedAt, setCheckedAt] = useState<Date | null>(null);
+  // The road left to the customer, asked again when the truck has moved enough (see routeIsStale).
+  const [road, setRoad] = useState<(RemainingRoute & { from: LatLng; at: number }) | null>(null);
+  const roadRef = useRef(road);
+  useEffect(() => {
+    roadRef.current = road;
+  }, [road]);
+
+  const live = data?.state === 'on_the_way' && data.position?.live && data.destination ? data : null;
+  const from = live?.position ? { lat: live.position.latitude, lng: live.position.longitude } : null;
+  const to = live?.destination ?? null;
+  useEffect(() => {
+    if (!from || !to || !checkedAt) return;
+    const now = checkedAt.getTime();
+    const last = roadRef.current;
+    if (!routeIsStale(last ? { from: last.from, at: last.at } : null, from, now)) return;
+    let alive = true;
+    void remainingRoute(from, to).then((found) => {
+      if (alive) setRoad(found ? { ...found, from, at: now } : null);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [from?.lat, from?.lng, to?.lat, to?.lng, checkedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let alive = true;
@@ -81,6 +123,12 @@ export default function PublicDeliveryTracking({ token }: { token: string }) {
     };
   }, [token]);
 
+  // Google's road distance and time when known, else the server's estimate.
+  const arrival: DeliveryArrival | null =
+    data?.state === 'on_the_way' && data.arrival && road && from
+      ? { ...data.arrival, distance_km: road.distance_km, eta_minutes: road.eta_minutes, eta_range: [Math.max(1, road.eta_minutes - 2), road.eta_minutes + 5] }
+      : data?.state === 'on_the_way' ? data.arrival : null;
+  const routeLine: [number, number][] = road && from ? [[from.lat, from.lng], ...road.path] : from && to ? [[from.lat, from.lng], [to.lat, to.lng]] : [];
   const points: MapPoint[] = [];
   if (data?.state === 'on_the_way') {
     if (data.destination) points.push({ label: 'Votre adresse', lat: data.destination.lat, lng: data.destination.lng, color: '#f97316' });
@@ -101,6 +149,14 @@ export default function PublicDeliveryTracking({ token }: { token: string }) {
         {error && !data && <p role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm">{error}</p>}
         {!data && !error && <p className="text-sm text-muted-foreground">Chargement…</p>}
 
+        {data?.state === 'shipping' && (
+          <section className="rounded-2xl border border-border bg-card p-6 text-center">
+            <Package className="mx-auto mb-2 text-primary" size={36} aria-hidden="true" />
+            <p className="font-semibold">Votre commande est expédiée{data.carrier ? ` par ${data.carrier}` : ' par transporteur'}.</p>
+            <p className="mt-1 text-sm text-muted-foreground">Le suivi en direct du véhicule n’est disponible que pour les livraisons effectuées par Boukir.</p>
+          </section>
+        )}
+
         {data?.state === 'ended' && (
           <section className="rounded-2xl border border-border bg-card p-6 text-center">
             <CheckCircle2 className="mx-auto mb-2 text-emerald-600" size={36} aria-hidden="true" />
@@ -114,17 +170,17 @@ export default function PublicDeliveryTracking({ token }: { token: string }) {
             <section className="grid grid-cols-2 gap-3" aria-live="polite">
               <div className="rounded-2xl border border-border bg-card p-4">
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Clock3 size={14} aria-hidden="true" /> Temps restant estimé</p>
-                <p className="mt-1 text-2xl font-bold text-primary">{etaLabel(data.arrival)}</p>
-                {data.arrival && !data.arrival.nearby && (
+                <p className="mt-1 text-2xl font-bold text-primary">{etaLabel(arrival)}</p>
+                {arrival && !arrival.nearby && (
                   <p className="text-xs text-muted-foreground">
-                    entre {data.arrival.eta_range[0]} et {data.arrival.eta_range[1]} min {checkedAt ? ` · vers ${clock(new Date(checkedAt.getTime() + data.arrival.eta_minutes * 60000))}` : ''}
+                    entre {arrival.eta_range[0]} et {arrival.eta_range[1]} min {checkedAt ? ` · vers ${clock(new Date(checkedAt.getTime() + arrival.eta_minutes * 60000))}` : ''}
                   </p>
                 )}
               </div>
               <div className="rounded-2xl border border-border bg-card p-4">
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Navigation size={14} aria-hidden="true" /> Distance restante</p>
-                <p className="mt-1 text-2xl font-bold">{data.arrival ? `${data.arrival.distance_km.toLocaleString('fr-FR')} km` : '—'}</p>
-                <p className="text-xs text-muted-foreground">par la route, estimation</p>
+                <p className="mt-1 text-2xl font-bold">{arrival ? `${arrival.distance_km.toLocaleString('fr-FR')} km` : '—'}</p>
+                <p className="text-xs text-muted-foreground">{road ? 'par la route (itinéraire Google)' : 'estimation'}</p>
               </div>
             </section>
             {!data.destination && (
@@ -137,7 +193,7 @@ export default function PublicDeliveryTracking({ token }: { token: string }) {
                 {data.position ? 'Position du véhicule momentanément indisponible : dernière position connue affichée.' : 'Position du véhicule en attente du GPS.'}
               </p>
             )}
-            {points.length > 0 && <DeliveryMap points={points} />}
+            {points.length > 0 && <DeliveryMap points={points} route={routeLine} dashed={!road} />}
             <section className="space-y-1 rounded-2xl border border-border bg-card p-4 text-sm">
               <p className="flex items-center gap-2"><Truck size={15} className="text-muted-foreground" aria-hidden="true" /> {sinceLabel(data.started_minutes) ? `En route depuis ${sinceLabel(data.started_minutes)}` : 'En route'}{data.vehicule ? ` · ${data.vehicule}` : ''}{data.chauffeur ? ` · livreur : ${data.chauffeur}` : ''}</p>
               <p className="flex items-center gap-2"><MapPin size={15} className="text-muted-foreground" aria-hidden="true" /> Mise à jour automatique{checkedAt ? ` · ${clock(checkedAt)}` : ''}</p>
