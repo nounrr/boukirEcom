@@ -13,6 +13,7 @@ import { GoogleOneTapWrapper } from "@/components/auth/google-one-tap-wrapper"
 import { ArtisanRequestPromptWrapper } from "@/components/auth/artisan-request-prompt-wrapper"
 import { CartContextProvider } from "@/components/layout/cart-context-provider"
 import { SmartFab } from "@/components/layout/smart-fab"
+import { DeliveryFab } from "@/components/delivery/delivery-fab"
 import { ShopAssistant } from "@/components/layout/shop-assistant"
 import { ShopFab } from "@/components/layout/shop-fab"
 import { ThemeProvider } from "@/components/theme/theme-provider"
@@ -96,6 +97,7 @@ export default async function RootLayout({
             <AuthDebugPanel />
             <GoogleOneTapWrapper />
             <SmartFab />
+            <DeliveryFab />
             <ShopAssistant />
             <ShopFab />
             <RevealObserver />

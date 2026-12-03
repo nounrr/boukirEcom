@@ -980,7 +980,13 @@
       "mapLabel": "Delivery vehicle position",
       "eta": "Arriving in {min} to {max} min · {km} km",
       "nearby": "The driver is very close",
-      "far": "The driver has other deliveries before yours. The map will show when they are within 3 km."
+      "far": "The driver has other deliveries before yours. The map will show when they are within 3 km.",
+      "yourAddress": "Your address",
+      "truck": "Driver",
+      "lastKnown": "Last known position, {minutes} min ago (GPS briefly unavailable).",
+      "shipping": "Your order is shipped by {carrier}.",
+      "shippingNoCarrier": "Your order is shipped by a carrier.",
+      "noDestination": "Your delivery address is not located: only the driver's position is shown."
     }
   },
   "invoice": {
@@ -2504,5 +2510,17 @@
   "shopFab": {
     "label": "Shop",
     "aria": "Open the shop"
+  },
+  "deliveryFab": {
+    "title": "Your delivery is on its way",
+    "count": "{count} deliveries on their way",
+    "follow": "See the truck on the map",
+    "eta": "Arriving in ~{minutes} min",
+    "open": "Follow my delivery on the map",
+    "panelTitle": "My deliveries on their way",
+    "panelHint": "The truck, your address and the road left, updated live.",
+    "bon": "Order {numero}",
+    "none": "No delivery on its way right now.",
+    "signIn": "Sign in to follow your deliveries."
   }
 }

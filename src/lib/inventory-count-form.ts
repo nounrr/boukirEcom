@@ -22,7 +22,7 @@ export function countIntentFor(
   payload: Omit<InventoryCountSubmission, 'request_key'>,
   generateKey: () => string = () => crypto.randomUUID(),
 ): CountIntent {
-  const fingerprint = JSON.stringify([payload.cin, payload.name, payload.product_id, payload.variant_id, payload.quantity]);
+  const fingerprint = JSON.stringify([payload.cin, payload.name, payload.product_id, payload.variant_id, payload.quantity, payload.unit_id ?? null]);
   return previous?.fingerprint === fingerprint ? previous : { fingerprint, requestKey: generateKey() };
 }
 

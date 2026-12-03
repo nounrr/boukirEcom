@@ -980,7 +980,13 @@
       "mapLabel": "配送车辆位置",
       "eta": "约 {min} 至 {max} 分钟后到达 · {km} 公里",
       "nearby": "司机已非常接近",
-      "far": "司机在您之前还有其他配送，距离您 3 公里以内时将显示地图。"
+      "far": "司机在您之前还有其他配送，距离您 3 公里以内时将显示地图。",
+      "yourAddress": "您的地址",
+      "truck": "司机",
+      "lastKnown": "最后已知位置，{minutes} 分钟前（GPS 暂时不可用）。",
+      "shipping": "您的订单由 {carrier} 发货。",
+      "shippingNoCarrier": "您的订单由承运商发货。",
+      "noDestination": "您的送货地址未定位：仅显示司机位置。"
     }
   },
   "invoice": {
@@ -2504,5 +2510,17 @@
   "shopFab": {
     "label": "商店",
     "aria": "打开商店"
+  },
+  "deliveryFab": {
+    "title": "您的货物正在配送中",
+    "count": "{count} 个配送进行中",
+    "follow": "在地图上查看货车",
+    "eta": "约 {minutes} 分钟后到达",
+    "open": "在地图上跟踪我的配送",
+    "panelTitle": "我正在进行的配送",
+    "panelHint": "货车、您的地址和剩余路线，实时更新。",
+    "bon": "单据 {numero}",
+    "none": "目前没有进行中的配送。",
+    "signIn": "登录以跟踪您的配送。"
   }
 }

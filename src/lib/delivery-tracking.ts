@@ -18,6 +18,8 @@ export type DeliveryTracking =
       chauffeur: string | null;
       position: { latitude: number; longitude: number; vitesse_kmh: number | null; recorded_at: string; live: boolean } | null;
       destination: { lat: number; lng: number } | null;
+      /** The road left from the truck to the customer, computed by the server (null: draw a straight line). */
+      route?: { path: [number, number][]; distance_km: number; eta_minutes: number } | null;
       arrival: DeliveryArrival | null;
     };
 
