@@ -12,6 +12,6 @@ export const dynamic = 'force-dynamic';
 
 export default async function CountInventoryPage({ params }: { params: Promise<{ locale: string; token: string }> }) {
   const { token } = await params;
-  if (!/^[A-Za-z0-9_-]{43,128}$/.test(token)) notFound();
+  if (!/^(?:c[1-9][0-9]{0,15}|[A-Za-z0-9_-]{43})$/.test(token)) notFound();
   return <InventoryCountPage token={token} />;
 }

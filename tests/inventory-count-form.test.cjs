@@ -1,16 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 require('../scripts/register-project.cjs');
-const { normalizeCountName, normalizeCountQuantity, countIntentFor } = require('../src/lib/inventory-count-form.ts');
-
-test('counter names are normalized and must identify the participant', () => {
-  assert.equal(normalizeCountName('  Amine   El Boukir  '), 'Amine El Boukir');
-  assert.equal(normalizeCountName(' Ａmine '), 'Amine');
-  for (const name of ['', ' ', 'A', 'A'.repeat(101), 'A\u0000B']) {
-    assert.throws(() => normalizeCountName(name), /nom complet/);
-  }
-  assert.equal(normalizeCountName('A'.repeat(100)).length, 100);
-});
+const { normalizeCountQuantity, countIntentFor } = require('../src/lib/inventory-count-form.ts');
 
 test('quantities accept zero and French decimal input up to the supported limit', () => {
   for (const [value, normalized] of [['0', '0'], [' 2,5 ', '2.5'], ['0.001', '0.001'], ['999999999.999', '999999999.999']]) {
@@ -21,7 +12,7 @@ test('quantities accept zero and French decimal input up to the supported limit'
   }
 });
 
-const count = { name: 'Amine', product_id: 12, variant_id: null, quantity: '2.5' };
+const count = { product_id: 12, variant_id: null, quantity: '2.5' };
 
 test('an uncertain retry reuses its request key for the same payload', () => {
   let generated = 0;
@@ -35,7 +26,7 @@ test('an uncertain retry reuses its request key for the same payload', () => {
 
 test('changing any saved field creates a separate intent', () => {
   const first = countIntentFor(null, count, () => 'original');
-  for (const changed of [{ name: 'Sara' }, { product_id: 13 }, { variant_id: 9 }, { quantity: '3' }]) {
+  for (const changed of [{ unit_id: 7 }, { product_id: 13 }, { variant_id: 9 }, { quantity: '3' }]) {
     assert.equal(countIntentFor(first, { ...count, ...changed }, () => 'new-request').requestKey, 'new-request');
   }
 });
@@ -58,10 +49,8 @@ test('public counting links are excluded from shop prompts in every locale', () 
   }
 });
 
-test('CIN is normalized consistently and changes the retry identity', () => {
+test('CIN is normalized consistently', () => {
  const { normalizeCountCin } = require('../src/lib/inventory-count-form.ts');
  assert.equal(normalizeCountCin(' ab12345 '), 'AB12345');
  for(const value of ['', 'A', 'AB 123', 'AB/123', 'X'.repeat(21)]) assert.throws(() => normalizeCountCin(value));
- const first = countIntentFor(null, { ...count, cin: 'AB12345' }, () => 'first');
- assert.equal(countIntentFor(first, { ...count, cin: 'CD12345' }, () => 'second').requestKey, 'second');
 });

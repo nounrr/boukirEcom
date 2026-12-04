@@ -5,9 +5,9 @@ import { SearchMediaButtons } from '@/components/layout/search-media-buttons';
 import type { FormEvent } from 'react';
 import { ArrowRight, Check, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Loader2, Package, Search, UserRound } from 'lucide-react';
 import { API_CONFIG } from '@/lib/api-config';
-import { InventoryCountError, readInventoryCountSession, readInventoryCountUnits, searchInventoryCountProducts, submitInventoryCount, readInventoryCountHistory, updateInventoryCount, deleteInventoryCount } from '@/lib/inventory-count-api';
+import { InventoryCountError, loginInventoryCount, readInventoryCountSession, readInventoryCountUnits, searchInventoryCountProducts, submitInventoryCount, readInventoryCountHistory, updateInventoryCount, deleteInventoryCount } from '@/lib/inventory-count-api';
 import type { InventoryCountProduct, InventoryCountSession, InventoryCountUnit } from '@/lib/inventory-count-api';
-import { countIntentFor, normalizeCountName, normalizeCountQuantity, normalizeCountCin } from '@/lib/inventory-count-form';
+import { countIntentFor, normalizeCountQuantity, normalizeCountCin } from '@/lib/inventory-count-form';
 import type { CountIntent } from '@/lib/inventory-count-form';
 
 type SavedCount = { id: number; item: InventoryCountProduct; name: string; quantity: number; at: Date; unitName?: string | null; unitQuantity?: number | null; baseUnit?: string };
@@ -35,13 +35,13 @@ export default function InventoryCountPage({ token }: { token: string }) {
   const [unavailable, setUnavailable] = useState(false);
   const [sessionAttempt, setSessionAttempt] = useState(0);
   const [draftCin, setDraftCin] = useState('');
-  const [cin, setCin] = useState('');
+  const [employeeToken, setEmployeeToken] = useState('');
   const [entering, setEntering] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editQuantity, setEditQuantity] = useState('');
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [historyError, setHistoryError] = useState('');
-  const [draftName, setDraftName] = useState('');
+  const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState('');
   const [query, setQuery] = useState('');
@@ -69,8 +69,8 @@ export default function InventoryCountPage({ token }: { token: string }) {
   activeToken.current = token;
 
   useEffect(() => {
-    setDraftCin(''); setCin(''); setEntering(false); setEditingId(null); setDeleteId(null); setHistoryError('');
-    setDraftName(''); setName(''); setNameError(''); setQuery(''); setPage(1);
+    setDraftCin(''); setEmployeeToken(''); setEntering(false); setEditingId(null); setDeleteId(null); setHistoryError('');
+    setPassword(''); setName(''); setNameError(''); setQuery(''); setPage(1);
     setItems([]); setPagination({ page: 1, limit: 30, total: 0 }); setSelected(null);
     setQuantity(''); setHistory([]); setSuccess(''); setSaveError(''); setSearchError('');
     setSaving(false); savingGuard.current = false; intent.current = null;
@@ -79,7 +79,8 @@ export default function InventoryCountPage({ token }: { token: string }) {
   useEffect(() => {
     const controller = new AbortController();
     setSession(null); setSessionError(''); setUnavailable(false);
-    void readInventoryCountSession(token, controller.signal).then(result => {
+    if (!employeeToken) return;
+    void readInventoryCountSession(token, employeeToken, controller.signal).then(result => {
       if (!controller.signal.aborted) {
         if (!result.session?.id || !result.session.title) throw new Error('Le comptage est indisponible. Réessayez.');
         setSession(result.session);
@@ -88,14 +89,14 @@ export default function InventoryCountPage({ token }: { token: string }) {
       if (!controller.signal.aborted) { setSessionError(messageOf(error)); setUnavailable(isUnavailable(error)); }
     });
     return () => controller.abort();
-  }, [token, sessionAttempt]);
+  }, [token, employeeToken, sessionAttempt]);
 
   useEffect(() => {
     if (!session || !name || unavailable) return;
     const controller = new AbortController();
     setSearching(true); setSearchError('');
     const timer = window.setTimeout(() => {
-      void searchInventoryCountProducts(token, query.trim(), page, controller.signal).then(result => {
+      void searchInventoryCountProducts(token, employeeToken, query.trim(), page, controller.signal).then(result => {
         if (!controller.signal.aborted) {
           if (!Array.isArray(result.items) || !result.pagination) throw new Error('La recherche est indisponible. Réessayez.');
           setItems(result.items); setPagination(result.pagination); setSearching(false);
@@ -105,7 +106,7 @@ export default function InventoryCountPage({ token }: { token: string }) {
       });
     }, 250);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [token, session, name, query, page, unavailable, searchAttempt]);
+  }, [token, employeeToken, session, name, query, page, unavailable, searchAttempt]);
 
   // The units this product can be counted in (pièce, paquet, boîte…), base unit first.
   const selectedProductId = selected?.product_id ?? null;
@@ -114,11 +115,11 @@ export default function InventoryCountPage({ token }: { token: string }) {
     if (!selectedProductId) return;
     const controller = new AbortController();
     setUnitsLoading(true);
-    void readInventoryCountUnits(token, selectedProductId, controller.signal).then(result => {
+    void readInventoryCountUnits(token, employeeToken, selectedProductId, controller.signal).then(result => {
       if (!controller.signal.aborted) { setUnits(Array.isArray(result.units) ? result.units : []); setUnitsLoading(false); }
     }).catch(() => { if (!controller.signal.aborted) { setUnits([]); setUnitsLoading(false); } });
     return () => controller.abort();
-  }, [token, selectedProductId]);
+  }, [token, employeeToken, selectedProductId]);
   const baseUnit = units[0]?.name || 'u';
   const chosenUnit = units.find(unit => unit.id === unitId) ?? units[0] ?? null;
   const convertedPreview = (() => {
@@ -128,17 +129,17 @@ export default function InventoryCountPage({ token }: { token: string }) {
     return `${quantityLabel(typed)} ${chosenUnit.name} = ${quantityLabel(Math.round(typed * chosenUnit.factor * 1000) / 1000)} ${baseUnit}`;
   })();
 
-  const enterName = async (event: FormEvent) => {
+  const connectEmployee = async (event: FormEvent) => {
     event.preventDefault();
     if (entering) return;
     const tokenAtEnter = token;
     setEntering(true); setNameError('');
     try {
       const normalizedCin = normalizeCountCin(draftCin);
-      const result = await readInventoryCountHistory(token, normalizedCin);
+      const employee = await loginInventoryCount(token, normalizedCin, password);
+      const result = await readInventoryCountHistory(token, employee.token);
       if (activeToken.current !== tokenAtEnter) return;
-      const normalized = normalizeCountName(result.entries[0]?.name || draftName);
-      setDraftName(normalized); setName(normalized); setDraftCin(normalizedCin); setCin(normalizedCin);
+      setPassword(''); setName(employee.name); setDraftCin(normalizedCin); setEmployeeToken(employee.token);
       setHistory(result.entries.map(row => ({ id: row.id, name: row.name, quantity: row.quantity, unitName: row.unit_name, unitQuantity: row.unit_quantity, at: new Date(row.created_at), item: { ...row, image_url: null, kind: row.variant_id == null ? 'product' : 'variant' } })));
       setEditingId(null); setDeleteId(null); setHistoryError(''); intent.current = null;
     } catch (error) { if (activeToken.current === tokenAtEnter) setNameError(messageOf(error)); }
@@ -154,12 +155,12 @@ export default function InventoryCountPage({ token }: { token: string }) {
     savingGuard.current = true; setSaving(true);
     try {
       if (remove) {
-        await deleteInventoryCount(token, row.id, cin);
+        await deleteInventoryCount(token, employeeToken, row.id);
         if (activeToken.current !== tokenAtSubmit) return;
         setHistory(previous => previous.filter(entry => entry.id !== row.id));
         setDeleteId(null);
       } else {
-        const result = await updateInventoryCount(token, row.id, cin, normalized);
+        const result = await updateInventoryCount(token, employeeToken, row.id, normalized);
         if (activeToken.current !== tokenAtSubmit) return;
         setHistory(previous => previous.map(entry => entry.id === row.id ? { ...entry, quantity: result.quantity, unitQuantity: result.unit_quantity } : entry));
         setEditingId(null);
@@ -181,12 +182,12 @@ export default function InventoryCountPage({ token }: { token: string }) {
     setSaveError(''); setSuccess('');
     let normalized: string;
     try { normalized = normalizeCountQuantity(quantity); } catch (error) { setSaveError(messageOf(error)); return; }
-    const payload = { cin, name: normalizeCountName(name), product_id: selected.product_id, variant_id: selected.variant_id, quantity: normalized, unit_id: chosenUnit?.id ?? null };
+    const payload = { product_id: selected.product_id, variant_id: selected.variant_id, quantity: normalized, unit_id: chosenUnit?.id ?? null };
     intent.current = countIntentFor(intent.current, payload);
     const tokenAtSubmit = token;
     savingGuard.current = true; setSaving(true);
     try {
-      const result = await submitInventoryCount(token, { ...payload, request_key: intent.current.requestKey });
+      const result = await submitInventoryCount(token, employeeToken, { ...payload, request_key: intent.current.requestKey });
       if (activeToken.current !== tokenAtSubmit) return;
       setHistory(previous => [{ id: result.id, item: selected, name, quantity: result.quantity, at: new Date(), unitName: result.unit_name, unitQuantity: result.unit_quantity, baseUnit }, ...previous.filter(row => row.id !== result.id)]);
       setSuccess(result.unit_name && result.unit_quantity != null
@@ -204,8 +205,17 @@ export default function InventoryCountPage({ token }: { token: string }) {
   return <main className="min-h-screen border-t-4 border-primary bg-background text-foreground" dir="ltr">
     <header className="border-b border-border bg-card"><div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-5 sm:px-6"><div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground"><ClipboardList size={23} aria-hidden="true" /></span><div><p className="text-xs font-extrabold tracking-[0.18em]">BOUKIR DIAMOND</p><p className="mt-1 text-sm text-muted-foreground">Comptage inventaire</p></div></div>{session && <span className="max-w-full truncate rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs font-medium">{session.title}</span>}</div></header>
     <div className="mx-auto max-w-6xl px-4 py-7 sm:px-6 sm:py-10">
-      {!session && !sessionError ? <div role="status" className="flex items-center gap-3 rounded-2xl border border-border bg-card p-6"><Loader2 size={20} className="animate-spin" /> Ouverture du comptage…</div> : sessionError && (!session || unavailable) ? <section className="mx-auto max-w-lg rounded-2xl border border-border bg-card p-6 sm:p-8"><ClipboardList size={28} className="text-muted-foreground" /><h1 className="mt-4 text-2xl font-bold">{unavailable ? 'Comptage indisponible' : 'Connexion interrompue'}</h1><p role="alert" className="mt-3 text-sm leading-6 text-muted-foreground">{sessionError}</p>{!unavailable && <button type="button" onClick={() => setSessionAttempt(value => value + 1)} className={`${buttonStyle} mt-5`}>Réessayer</button>}{unavailable && <p className="mt-4 text-sm text-muted-foreground">Demandez un lien de comptage actif au responsable.</p>}</section> : session && !name ? <section className="mx-auto max-w-lg"><div className="mb-5 flex items-center gap-2 text-xs font-medium text-muted-foreground"><span className="rounded-md bg-primary px-2 py-1 text-primary-foreground">01 · Votre identité</span><ArrowRight size={14} /><span>02 · Vos comptages</span></div><form onSubmit={enterName} className="rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8"><UserRound size={30} aria-hidden="true" /><h1 className="mt-5 text-3xl font-bold tracking-tight">Qui compte aujourd’hui ?</h1><p className="mt-3 text-sm leading-6 text-muted-foreground">Entrez votre CIN pour retrouver toutes vos saisies et continuer votre comptage. À la première visite, indiquez aussi votre nom.</p><label htmlFor="counter-cin" className="mt-6 block text-sm font-semibold">Votre CIN</label><input id="counter-cin" name="cin" type="text" autoComplete="off" autoFocus required maxLength={20} value={draftCin} disabled={entering} onChange={event => { setDraftCin(event.target.value); setNameError(''); }} className={`${inputStyle} mt-2 uppercase`} placeholder="Ex. AB123456" /><label htmlFor="counter-name" className="mt-6 block text-sm font-semibold">Votre nom complet (première visite)</label><input id="counter-name" name="name" type="text" autoComplete="name" maxLength={100} value={draftName} disabled={entering} onChange={event => { setDraftName(event.target.value); setNameError(''); }} className={`${inputStyle} mt-2`} placeholder="Ex. Amine El…" aria-describedby={nameError ? 'counter-name-error' : undefined} />{nameError && <p id="counter-name-error" role="alert" className="mt-2 text-sm text-destructive">{nameError}</p>}<button disabled={entering} className={`${buttonStyle} mt-5 w-full`} type="submit">{entering ? <><Loader2 size={17} className="animate-spin" /> Chargement…</> : <>Entrer / reprendre le comptage <ArrowRight size={17} /></>}</button></form></section> : session && <>
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">02 · Vos comptages</p><h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Rechercher, compter, enregistrer.</h1></div><div className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2"><UserRound size={18} aria-hidden="true" /><span className="max-w-44 truncate text-sm font-semibold" title={name}>{name}</span><button type="button" disabled={saving} onClick={() => { setDraftName(name); setDraftCin(cin); setName(''); setCin(''); setHistory([]); setSelected(null); setQuantity(''); intent.current = null; setSaveError(''); setSuccess(''); }} className="min-h-9 text-xs font-semibold underline underline-offset-4 disabled:opacity-50">Changer</button></div></div>
+      {employeeToken && !session && !sessionError ? <div role="status" className="flex items-center gap-3 rounded-2xl border border-border bg-card p-6"><Loader2 size={20} className="animate-spin" /> Ouverture du comptage…</div> : sessionError && (!session || unavailable) ? <section className="mx-auto max-w-lg rounded-2xl border border-border bg-card p-6 sm:p-8"><ClipboardList size={28} className="text-muted-foreground" /><h1 className="mt-4 text-2xl font-bold">{unavailable ? 'Comptage indisponible' : 'Connexion interrompue'}</h1><p role="alert" className="mt-3 text-sm leading-6 text-muted-foreground">{sessionError}</p>{!unavailable && <button type="button" onClick={() => setSessionAttempt(value => value + 1)} className={`${buttonStyle} mt-5`}>Réessayer</button>}{unavailable && <p className="mt-4 text-sm text-muted-foreground">Demandez un lien de comptage actif au responsable.</p>}</section> : !employeeToken ? <form onSubmit={connectEmployee} className="mx-auto max-w-sm rounded-xl border border-border bg-card p-5 shadow-sm">
+        <h1 className="text-xl font-bold">Connexion employé</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Utilisez votre CIN et votre mot de passe du back-office.</p>
+        <label htmlFor="counter-cin" className="mt-4 block text-sm font-semibold">CIN</label>
+        <input id="counter-cin" name="cin" autoComplete="username" required maxLength={20} value={draftCin} disabled={entering} onChange={event => { setDraftCin(event.target.value); setNameError(''); }} className={`${inputStyle} mt-1 uppercase`} />
+        <label htmlFor="counter-password" className="mt-3 block text-sm font-semibold">Mot de passe</label>
+        <input id="counter-password" name="password" type="password" autoComplete="current-password" required value={password} disabled={entering} onChange={event => { setPassword(event.target.value); setNameError(''); }} className={`${inputStyle} mt-1`} />
+        {nameError && <p role="alert" className="mt-2 text-sm text-destructive">{nameError}</p>}
+        <button disabled={entering} className={`${buttonStyle} mt-4 w-full`} type="submit">{entering ? 'Connexion…' : 'Se connecter'}</button>
+      </form> : session && <>
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">02 · Vos comptages</p><h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Rechercher, compter, enregistrer.</h1></div><div className="flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2"><UserRound size={18} aria-hidden="true" /><span className="max-w-44 truncate text-sm font-semibold" title={name}>{name}</span><button type="button" disabled={saving} onClick={() => { setName(''); setEmployeeToken(''); setHistory([]); setSelected(null); setQuantity(''); intent.current = null; setSaveError(''); setSuccess(''); }} className="min-h-9 text-xs font-semibold underline underline-offset-4 disabled:opacity-50">Se déconnecter</button></div></div>
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(320px,0.85fr)]">
         <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm" aria-labelledby="catalog-title"><div className="border-b border-border p-4 sm:p-5"><h2 id="catalog-title" className="text-base font-bold">Produits et variantes</h2><label htmlFor="count-search" className="sr-only">Rechercher un produit ou une variante</label><div className="relative mt-3"><Search size={19} className="pointer-events-none absolute left-4 top-3.5 text-muted-foreground" /><input id="count-search" type="search" autoComplete="off" value={query} onChange={event => { setQuery(event.target.value); setPage(1); setSearching(true); }} placeholder="Nom, référence ou numéro…" className={`${inputStyle} pl-11 pr-24`} /><span className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center">{/* Voice or photo of the article. */}<SearchMediaButtons tone="panel" onInterim={text => setQuery(text)} onQuery={text => { setQuery(text); setPage(1); setSearching(true); }} /></span></div><p className="mt-2 text-xs leading-5 text-muted-foreground">Sélectionnez le produit ou la variante que vous comptez.</p></div>
         {searching ? <p role="status" className="flex items-center gap-2 p-5 text-sm text-muted-foreground"><Loader2 size={17} className="animate-spin" /> Recherche des articles…</p> : searchError ? <div role="alert" className="p-5 text-sm"><p className="text-destructive">{searchError}</p><button type="button" onClick={() => setSearchAttempt(value => value + 1)} className="mt-3 font-semibold underline">Réessayer la recherche</button></div> : !items.length ? <div className="p-8 text-center"><Package size={28} className="mx-auto text-muted-foreground" /><p className="mt-3 font-semibold">Aucun article trouvé</p><p className="mt-2 text-sm text-muted-foreground">Essayez un autre nom ou une référence.</p></div> : <ul className="divide-y divide-border">{items.map(item => <li key={item.entity_key}><button type="button" disabled={saving} onClick={() => selectItem(item)} aria-pressed={selected?.entity_key === item.entity_key} className={`flex w-full items-center gap-3 p-4 text-left transition focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foreground disabled:opacity-50 sm:px-5 ${selected?.entity_key === item.entity_key ? 'bg-primary/15 ring-1 ring-inset ring-primary' : 'hover:bg-muted/50'}`}><ProductImage item={item} /><span className="min-w-0 flex-1"><span className="mb-1 inline-flex rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide">{item.kind === 'variant' ? 'Variante' : 'Produit'}</span><span className="block break-words text-sm font-semibold leading-5">{itemTitle(item)}</span>{item.variant_id && <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">{item.designation}</span>}<span className="mt-1 block text-xs text-muted-foreground">Réf. {item.reference || item.product_id}</span></span>{selected?.entity_key === item.entity_key ? <Check size={19} className="shrink-0" aria-label="Article sélectionné" /> : <ArrowRight size={17} className="shrink-0 text-muted-foreground" aria-hidden="true" />}</button></li>)}</ul>}
